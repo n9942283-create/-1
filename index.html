@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="theme-color" content="#8bd8ff">
+<title>Мой мир</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;font-family:system-ui,-apple-system,sans-serif;background:#8bd8ff;touch-action:none}
+#game{display:block;width:100%;height:100%}
+#hud{position:fixed;inset:0;pointer-events:none;color:#18324a}
+#top{display:flex;justify-content:space-between;align-items:center;padding:14px}
+.pill{background:#ffffffd9;border:2px solid #fff;border-radius:18px;padding:8px 13px;font-weight:800;box-shadow:0 3px 0 #0001}
+#hint{position:absolute;top:66px;left:50%;transform:translateX(-50%);white-space:nowrap;font-size:12px;background:#ffffffc9;padding:6px 10px;border-radius:12px}
+#controls{position:absolute;bottom:22px;left:0;right:0;display:flex;justify-content:space-between;align-items:end;padding:0 20px;pointer-events:none}
+#stick{width:126px;height:126px;border-radius:50%;background:#ffffff55;border:3px solid #ffffffb8;position:relative;pointer-events:auto;touch-action:none}
+#knob{position:absolute;width:52px;height:52px;left:34px;top:34px;border-radius:50%;background:#fff;border:3px solid #6aa9d4;box-shadow:0 3px 0 #0002}
+#jump{pointer-events:auto;width:76px;height:76px;border:0;border-radius:50%;background:#ffdf69;color:#563d00;font-size:16px;font-weight:900;box-shadow:0 5px 0 #d9a83b;touch-action:none}
+#message{position:absolute;left:50%;top:48%;transform:translate(-50%,-50%);background:#fff;border-radius:18px;padding:16px 20px;text-align:center;box-shadow:0 8px 30px #24506a33;max-width:85%;font-weight:700}
+.hidden{display:none}
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+<div id="hud">
+ <div id="top"><div class="pill">Мой мир</div><div class="pill">Звёзды: <span id="score">0</span> / 5</div></div>
+ <div id="hint">Двигайся джойстиком и собирай звёзды</div>
+ <div id="controls"><div id="stick"><div id="knob"></div></div><button id="jump">ПРЫЖОК</button></div>
+ <div id="message">Добро пожаловать в «Мой мир»!<br><small>Нажми здесь, чтобы начать</small></div>
+</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r152/three.min.js"></script>
+<script>
+(()=>{
+const canvas=document.getElementById('game'), msg=document.getElementById('message');
+if(!window.THREE){msg.innerHTML='Для игры нужен интернет. Открой страницу ещё раз, когда будешь онлайн.';return;}
+const scene=new THREE.Scene();scene.background=new THREE.Color(0x8bd8ff);scene.fog=new THREE.Fog(0x8bd8ff,24,65);
+const camera=new THREE.PerspectiveCamera(60,innerWidth/innerHeight,.1,100);camera.position.set(0,7,11);
+const renderer=new THREE.WebGLRenderer({canvas,antialias:true});renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.setSize(innerWidth,innerHeight);
+scene.add(new THREE.HemisphereLight(0xffffff,0x6a9c62,2));
+const sun=new THREE.DirectionalLight(0xffffff,1.5);sun.position.set(-5,10,7);scene.add(sun);
+const mat=(c)=>new THREE.MeshStandardMaterial({color:c,roughness:1});
+const grass=mat(0x65c66a), dirt=mat(0x9a7048), trunk=mat(0x80502d), leaf=mat(0x2f9b58), white=mat(0xffffff), blue=mat(0x438fe0), skin=mat(0xffc99f), dark=mat(0x28364a), gold=mat(0xffd447);
+function box(x,y,z,sx,sy,sz,m){let o=new THREE.Mesh(new THREE.BoxGeometry(sx,sy,sz),m);o.position.set(x,y,z);scene.add(o);return o;}
+box(0,-.35,0,42,.7,42,grass);box(0,-.72,0,42,.1,42,dirt);
+for(let i=0;i<18;i++){let x=(Math.random()-.5)*34,z=(Math.random()-.5)*34;if(Math.abs(x)<4&&Math.abs(z)<4)continue;box(x,.8,z,.65,2,.65,trunk);let crown=new THREE.Mesh(new THREE.BoxGeometry(2.2,2,2.2),leaf);crown.position.set(x,2.5,z);scene.add(crown);}
+for(let i=0;i<7;i++){let x=(Math.random()-.5)*30,z=(Math.random()-.5)*30;box(x,.25,z,1.3,.5,1.3,mat(0xd8c49b));}
+const avatar=new THREE.Group();scene.add(avatar);
+let body=box(0,1.1,0,.85,1.05,.48,blue);body.parent=avatar;avatar.remove(body);avatar.add(body);
+let head=new THREE.Mesh(new THREE.BoxGeometry(.72,.72,.72),skin);head.position.y=2;avatar.add(head);
+let hair=new THREE.Mesh(new THREE.BoxGeometry(.76,.25,.76),dark);hair.position.y=2.43;avatar.add(hair);
+for(let x of [-.18,.18]){let eye=new THREE.Mesh(new THREE.BoxGeometry(.07,.08,.04),dark);eye.position.set(x,2.03,-.37);avatar.add(eye);}
+let legs=[];for(let x of [-.23,.23]){let l=new THREE.Mesh(new THREE.BoxGeometry(.28,.65,.3),dark);l.position.set(x,.35,0);avatar.add(l);legs.push(l);}
+avatar.position.set(0,0,0);
+const stars=[];for(let i=0;i<5;i++){let s=new THREE.Mesh(new THREE.OctahedronGeometry(.48),gold);let a=i*1.25; s.position.set(Math.cos(a)*7,.9,Math.sin(a)*7);scene.add(s);stars.push(s);}
+let score=0,started=false,vy=0,onGround=true;const scoreEl=document.getElementById('score');
+function collect(){stars.forEach(s=>{if(s.visible&&s.position.distanceTo(avatar.position.clone().add(new THREE.Vector3(0,1,0)))<1.3){s.visible=false;score++;scoreEl.textContent=score;if(score===5){msg.classList.remove('hidden');msg.innerHTML='Ты собрала все звёзды!<br><small>Можешь продолжать исследовать остров</small>';}}});}
+let moveX=0,moveY=0;const stick=document.getElementById('stick'),knob=document.getElementById('knob');let active=false;
+function setStick(e){let r=stick.getBoundingClientRect(),cx=r.left+r.width/2,cy=r.top+r.height/2,dx=e.clientX-cx,dy=e.clientY-cy,len=Math.hypot(dx,dy),max=38;if(len>max){dx=dx/len*max;dy=dy/len*max;}moveX=dx/max;moveY=dy/max;knob.style.transform=`translate(${dx}px,${dy}px)`;}
+stick.addEventListener('pointerdown',e=>{active=true;stick.setPointerCapture(e.pointerId);setStick(e);});
+stick.addEventListener('pointermove',e=>{if(active)setStick(e);});
+function resetStick(){active=false;moveX=moveY=0;knob.style.transform='translate(0,0)';}
+stick.addEventListener('pointerup',resetStick);stick.addEventListener('pointercancel',resetStick);
+document.getElementById('jump').addEventListener('pointerdown',()=>{if(onGround){vy=7;onGround=false;}});
+msg.addEventListener('pointerdown',()=>{started=true;msg.classList.add('hidden');});
+const clock=new THREE.Clock();
+function animate(){requestAnimationFrame(animate);let dt=Math.min(clock.getDelta(),.04);
+if(started){
+ let dx=moveX*dt*6,dz=moveY*dt*6;avatar.position.x+=dx;avatar.position.z+=dz;
+ avatar.position.x=THREE.MathUtils.clamp(avatar.position.x,-19,19);avatar.position.z=THREE.MathUtils.clamp(avatar.position.z,-19,19);
+ if(Math.abs(moveX)+Math.abs(moveY)>.1)avatar.rotation.y=Math.atan2(moveX,moveY)+Math.PI;
+ vy-=18*dt;avatar.position.y+=vy*dt;if(avatar.position.y<=0){avatar.position.y=0;vy=0;onGround=true;}
+ legs.forEach((l,i)=>{l.rotation.x=Math.sin(clock.elapsedTime*10+i*Math.PI)*.35*(Math.abs(moveX)+Math.abs(moveY));});
+ collect();
+}
+stars.forEach((s,i)=>{if(s.visible){s.rotation.y+=dt*1.7;s.position.y=.9+Math.sin(clock.elapsedTime*2+i)*.15;}});
+camera.position.lerp(new THREE.Vector3(avatar.position.x,avatar.position.y+7,avatar.position.z+10),.08);camera.lookAt(avatar.position.x,avatar.position.y+1,avatar.position.z);
+renderer.render(scene,camera);}
+animate();
+addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);});
+})();
+</script>
+</body></html>
